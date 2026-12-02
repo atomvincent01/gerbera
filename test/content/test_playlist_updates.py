@@ -388,6 +388,16 @@ class Fixture:
             assert playlist.read_bytes() == b"#EXTM3U\n"
             for key in self.order:
                 self.append_track(playlist_id, tracks[self.titles[key]])
+            url = self.metadata(playlist_id).findtext("{*}res")
+            files = [
+                node
+                for node in self.browse(lists)
+                if node.findtext(UP + "class") == "object.item.playlistItem"
+                and node.findtext("{*}res") == url
+            ]
+            assert len(files) == 1
+            with HTTP.open(url, timeout=5) as response:
+                assert response.read() == playlist.read_bytes()
 
         with self.writing_in(self.playlists, self.audio):
             self.check_write_scope(folders, [self.playlists, self.audio])

@@ -392,12 +392,15 @@ void UpnpXMLBuilder::renderObject(
     result.append_child(DC_TITLE).append_child(pugi::node_pcdata).set_value(formatXmlString(xmlFormat, title).c_str());
     result.append_child(UPNP_SEARCH_CLASS).append_child(pugi::node_pcdata).set_value(upnpClass.c_str());
 
+    // A writable playlist's entries belong to the container, its downloadable content to the file.
+    auto contentOwner = obj;
 #ifdef HAVE_JS
     if (!config->getArrayOption(ConfigVal::IMPORT_PLAYLISTS_WRITABLE_DIRECTORIES).empty()) {
         if (obj->isContainer()) {
             const bool root = WritablePlaylist::isRoot(config, obj, database);
             const auto source = root ? obj : WritablePlaylist::source(config, obj, database);
             if (source && (!quirks || quirks->isVisible(source->getLocation()))) {
+                contentOwner = source;
                 result.attribute("restricted") = "0";
                 if (root && (allObjProps || std::any_of(filter.begin(), filter.end(), [](const auto& property) {
                         return property == "upnp:createClass" || startswith(property, "upnp:createClass@");
@@ -506,7 +509,7 @@ void UpnpXMLBuilder::renderObject(
                 result.append_child(MetaEnumMapper::getMetaFieldName(MetadataFields::M_ALBUMARTURI).data()).append_child(pugi::node_pcdata).set_value(url.value().c_str());
             }
         }
-        addResources(cont, result, resFilter, quirks);
+        addResources(cont, *contentOwner, result, resFilter, quirks);
     }
 
     // make sure a date is set
@@ -1273,6 +1276,7 @@ void UpnpXMLBuilder::addResources(
 
 void UpnpXMLBuilder::addResources(
     const std::shared_ptr<CdsContainer>& cont,
+    const CdsObject& contentOwner,
     pugi::xml_node& parent,
     const std::vector<std::string>& filter,
     const std::shared_ptr<Quirks>& quirks) const
@@ -1287,7 +1291,8 @@ void UpnpXMLBuilder::addResources(
             continue;
         }
         buildProtocolInfo(*res, mimeMappings, quirks);
-        renderResource(*cont, *res, parent, filter, quirks, {}, clientGroup, mimeMappings);
+        const auto& owner = purpose == ResourcePurpose::Content ? contentOwner : *cont;
+        renderResource(owner, *res, parent, filter, quirks, {}, clientGroup, mimeMappings);
     }
 }
 

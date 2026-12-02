@@ -197,6 +197,7 @@ protected:
     bool checkFilterNamespace(const std::string& f, ConfigVal nsProp) const;
     void addResources(
         const std::shared_ptr<CdsContainer>& cont,
+        const CdsObject& contentOwner,
         pugi::xml_node& parent,
         const std::vector<std::string>& filter,
         const std::shared_ptr<Quirks>& quirks) const;
