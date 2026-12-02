@@ -1962,6 +1962,11 @@ Reordering updates the existing file in place, keeping its ownership and access
 permissions. Gerbera flushes the file before returning success. A power loss
 during the write can interrupt it.
 
+A control point can rename a writable playlist with ``UpdateObject``, passing
+its container ID and the current and new ``dc:title`` values. Gerbera renames
+the M3U8 in the same directory and preserves the playlist contents. An
+existing destination name causes the request to fail.
+
 A control point can delete the playlist by calling ``DestroyObject`` with the
 writable playlist container's ID. This removes its M3U8 file and its catalogue
 entries. The referenced music files stay in the library. Clients should ask the

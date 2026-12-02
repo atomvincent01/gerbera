@@ -31,6 +31,8 @@ class Database;
 namespace WritablePlaylist {
 /// @brief Whether the physical folder can receive a new playlist.
 bool isRoot(const std::shared_ptr<Config>& config, const std::shared_ptr<CdsObject>& object, const std::shared_ptr<Database>& database);
+/// @brief Whether this physical M3U8 uses the writable playlist's validated UTF-8 name.
+bool isWritableFile(const Config& config, const CdsObject& file);
 /// @brief Whether a configuration change requires reimporting this unchanged file.
 bool needsLayoutRefresh(const std::shared_ptr<Config>& config, const std::shared_ptr<CdsObject>& file, const std::shared_ptr<Database>& database);
 /// @brief Maintain the linked playlist container in the source file's physical folder.

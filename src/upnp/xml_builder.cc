@@ -49,6 +49,7 @@
 #include "util/url_utils.h"
 
 #ifdef HAVE_JS
+#include "content/writable_playlist.h"
 #include "content/writable_playlist_catalog.h"
 #endif
 
@@ -402,6 +403,8 @@ void UpnpXMLBuilder::renderObject(
             if (source && (!quirks || quirks->isVisible(source->getLocation()))) {
                 contentOwner = source;
                 result.attribute("restricted") = "0";
+                if (!root && WritablePlaylist::supportsRename() && (allObjProps || std::find(filter.begin(), filter.end(), "upnp:writeStatus") != filter.end()))
+                    result.append_child("upnp:writeStatus").text().set("WRITABLE");
                 if (root && (allObjProps || std::any_of(filter.begin(), filter.end(), [](const auto& property) {
                         return property == "upnp:createClass" || startswith(property, "upnp:createClass@");
                     }))) {

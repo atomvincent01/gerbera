@@ -197,6 +197,9 @@ public:
         bool async = true,
         bool all = false)
         = 0;
+#ifdef HAVE_INOTIFY
+    virtual void removeMissingObject(const std::shared_ptr<AutoscanDirectory>& adir, const std::shared_ptr<CdsObject>& obj, const fs::path& path) = 0;
+#endif
 
 #ifdef ONLINE_SERVICES
     virtual void cleanupOnlineServiceObjects(const std::shared_ptr<OnlineService>& service) = 0;

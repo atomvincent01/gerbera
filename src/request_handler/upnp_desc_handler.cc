@@ -37,6 +37,10 @@
 #include "util/logger.h"
 #include "util/tools.h"
 
+#ifdef HAVE_JS
+#include "content/writable_playlist.h"
+#endif
+
 #include <sstream>
 
 UpnpDescHandler::UpnpDescHandler(const std::shared_ptr<Content>& content, const std::shared_ptr<UpnpXMLBuilder>& xmlBuilder, const std::shared_ptr<Quirks>& quirks)
@@ -128,8 +132,10 @@ std::string UpnpDescHandler::getServiceDescription(const std::string& path, cons
         const auto file = fs::path(path).parent_path() / "playlist-actions.xml";
         if (!actions.load_file(file.c_str()))
             log_error("Could not load playlist actions from {}", file.string());
-        for (auto action : actions.document_element().children("action"))
-            actionListNode.node().append_copy(action);
+        for (auto action : actions.document_element().children("action")) {
+            if (WritablePlaylist::supportsRename() || std::string_view(action.child_value("name")) != "UpdateObject")
+                actionListNode.node().append_copy(action);
+        }
     }
 #endif
     if (dynamic && actionListNode.node()) {

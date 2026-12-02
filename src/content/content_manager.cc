@@ -61,6 +61,7 @@
 #include "scripting/metafile_parser_script.h"
 #include "scripting/playlist_parser_script.h"
 #include "scripting/scripting_runtime.h"
+#include "writable_playlist.h"
 #include "writable_playlist_catalog.h"
 #endif
 
@@ -1657,6 +1658,23 @@ std::vector<int> ContentManager::removeObject(
     }
     return _removeObject(adir, obj, path, rescanResource, all);
 }
+
+#ifdef HAVE_INOTIFY
+void ContentManager::removeMissingObject(const std::shared_ptr<AutoscanDirectory>& adir, const std::shared_ptr<CdsObject>& obj, const fs::path& path)
+{
+#ifdef HAVE_JS
+    std::unique_lock lock(nameUpdateMutex, std::defer_lock);
+    if (obj && obj->getEntryType() == CdsEntryType::File && WritablePlaylist::isPlaylistPath(path.parent_path(), path)) {
+        // A rename or its rollback may have completed since inotify observed the removal.
+        lock.lock();
+        const auto current = database->findObjectByPath(path, UNUSED_CLIENT_GROUP, DbFileType::File);
+        if (!current || current->getID() != obj->getID() || fs::exists(fs::symlink_status(path)))
+            return;
+    }
+#endif
+    removeObject(adir, obj, path, true, false);
+}
+#endif
 
 void ContentManager::cleanupTasks(const fs::path& path)
 {

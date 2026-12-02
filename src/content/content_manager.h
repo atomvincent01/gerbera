@@ -137,6 +137,9 @@ public:
         const fs::path& path, bool rescanResource,
         bool async = true,
         bool all = false) override;
+#ifdef HAVE_INOTIFY
+    void removeMissingObject(const std::shared_ptr<AutoscanDirectory>& adir, const std::shared_ptr<CdsObject>& obj, const fs::path& path) override;
+#endif
 
     /// @brief Updates an object in the database using the given parameters.
     /// @param objectID ID of the object to update
@@ -190,6 +193,7 @@ public:
     int appendPlaylistReference(const std::shared_ptr<CdsObject>& parent, const std::shared_ptr<CdsObject>& source);
     /// @brief Persist a complete permutation of existing occurrence IDs and synchronize all views.
     void reorderPlaylist(const std::shared_ptr<CdsObject>& parent, const std::vector<int>& expected, const std::vector<int>& desired);
+    void renamePlaylist(const std::shared_ptr<CdsObject>& parent, const std::string& expected, const std::string& title);
     /// @brief Remove a writable playlist file and its catalog views.
     void destroyPlaylist(const std::shared_ptr<CdsObject>& parent);
 #endif
@@ -324,7 +328,8 @@ protected:
 #endif
 #ifdef HAVE_JS
     AutoscanScanMode scriptScanMode;
-    std::shared_ptr<CdsObject> importWritablePlaylist(const fs::path& path);
+    std::shared_ptr<CdsObject> importWritablePlaylist(const fs::path& path, const std::shared_ptr<CdsObject>& changed = {});
+    void removeRenamedPlaylistViews(const std::shared_ptr<CdsObject>& file, const std::string& previousTitle);
     /// @brief Resolve a physical playlist container again under the playlist import lock.
     std::shared_ptr<CdsObject> writablePlaylist(const std::shared_ptr<CdsObject>& parent) const;
     std::mutex playlistImportMutex;

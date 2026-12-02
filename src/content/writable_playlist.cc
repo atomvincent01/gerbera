@@ -24,6 +24,7 @@
 
 #include <cctype>
 #include <cerrno>
+#include <cstdio>
 #include <fcntl.h>
 #include <mutex>
 #include <stdexcept>
@@ -308,6 +309,50 @@ void WritablePlaylist::append(const fs::path& directory, const fs::path& playlis
         line.insert(0, "./");
     line += '\n';
     writePlaylist(directory, playlist, std::move(line), false, onWrite);
+}
+
+bool WritablePlaylist::supportsRename()
+{
+#if defined(RENAME_NOREPLACE) || defined(RENAME_EXCL)
+    return true;
+#else
+    return false;
+#endif
+}
+
+void WritablePlaylist::rename(const fs::path& playlist, const std::string& title, const OnWrite& onWrite)
+{
+    const auto destination = pathForTitle(playlist.parent_path(), title);
+    const std::lock_guard lock(playlistMutex);
+    PlaylistFile target(playlist.parent_path(), playlist, O_RDONLY);
+    if (playlist == destination)
+        return;
+    auto move = [&](const fs::path& to) {
+        if (!target.matches(target.original.st_size))
+            playlistChanged();
+#if defined(RENAME_NOREPLACE)
+        if (::renameat2(target.parent.fd, target.name.c_str(), target.parent.fd, to.c_str(), RENAME_NOREPLACE) < 0)
+            throw std::system_error(errno, std::generic_category(), "Rename playlist");
+#elif defined(RENAME_EXCL)
+        if (::renameatx_np(target.parent.fd, target.name.c_str(), target.parent.fd, to.c_str(), RENAME_EXCL) < 0)
+            throw std::system_error(errno, std::generic_category(), "Rename playlist");
+#else
+        throw std::system_error(std::make_error_code(std::errc::operation_not_supported), "Exclusive rename unavailable");
+#endif
+        target.name = to;
+    };
+    move(destination.filename());
+    try {
+        if (!target.matches(target.original.st_size))
+            playlistChanged();
+        if (onWrite)
+            onWrite(destination);
+    } catch (...) {
+        move(playlist.filename());
+        if (onWrite)
+            onWrite(playlist);
+        throw;
+    }
 }
 
 void WritablePlaylist::reorder(const fs::path& playlist, const std::vector<fs::path>& expected,

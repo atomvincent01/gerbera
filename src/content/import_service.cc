@@ -810,7 +810,7 @@ void ImportService::createItems(
                     }
                     log_debug("Changing location {} to {}", item->getLocation().string(), itemPath.string());
                     item->setLocation(itemPath, CdsEntryType::File);
-                    item->setTitle(makeTitle(itemPath, item->getClass()));
+                    item->setTitle(makeTitle(*item, item->getClass()));
                     auto sortKey = expandNumbersString(itemPath.filename().stem().string());
                     if (!sortKey.empty()) {
                         item->setSortKey(sortKey);
@@ -904,7 +904,7 @@ std::pair<bool, std::shared_ptr<CdsObject>> ImportService::createSingleItem(cons
         item->setClass(upnpClass);
     }
 
-    item->setTitle(makeTitle(objectPath, upnpClass));
+    item->setTitle(makeTitle(*item, upnpClass));
     auto sortKey = expandNumbersString(objectPath.filename().stem().string());
     if (!sortKey.empty()) {
         item->setSortKey(sortKey);
@@ -914,8 +914,14 @@ std::pair<bool, std::shared_ptr<CdsObject>> ImportService::createSingleItem(cons
     return { skip, item };
 }
 
-std::string ImportService::makeTitle(const fs::path& objectPath, const std::string& upnpClass) const
+std::string ImportService::makeTitle(const CdsItem& item, const std::string& upnpClass) const
 {
+    const auto& objectPath = item.getLocation();
+#ifdef HAVE_JS
+    // The writable catalog validates UTF-8 filenames and exposes their exact stems.
+    if (WritablePlaylist::isWritableFile(*config, item))
+        return objectPath.stem().string();
+#endif
     auto f2i = converterManager->f2i();
     std::string title = objectPath.filename().string();
     if (hasReadableNames && upnpClass != UPNP_CLASS_ITEM) {

@@ -46,6 +46,26 @@
       </argumentList>
    </action>
    <action>
+      <name>UpdateObject</name>
+      <argumentList>
+         <argument>
+            <name>ObjectID</name>
+            <direction>in</direction>
+            <relatedStateVariable>A_ARG_TYPE_ObjectID</relatedStateVariable>
+         </argument>
+         <argument>
+            <name>CurrentTagValue</name>
+            <direction>in</direction>
+            <relatedStateVariable>A_ARG_TYPE_TagValueList</relatedStateVariable>
+         </argument>
+         <argument>
+            <name>NewTagValue</name>
+            <direction>in</direction>
+            <relatedStateVariable>A_ARG_TYPE_TagValueList</relatedStateVariable>
+         </argument>
+      </argumentList>
+   </action>
+   <action>
       <name>DestroyObject</name>
       <argumentList>
          <argument>

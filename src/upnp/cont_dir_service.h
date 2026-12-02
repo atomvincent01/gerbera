@@ -81,6 +81,7 @@ private:
 #ifdef HAVE_JS
     enum class PlaylistAction { Create,
         Append,
+        Rename,
         Reorder,
         Destroy };
     /// @brief Handle playlist mutations using the configured write roots and client visibility.

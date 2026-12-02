@@ -347,6 +347,25 @@ TEST_F(PlaylistUpdateTest, WritableCloseKeepsMediaAndPlaylistIdentityButDeletion
         content->removed.clear();
     }
 }
+#ifdef HAVE_JS
+TEST_F(PlaylistUpdateTest, DelayedRemovalRetainsARestoredOrRemappedPlaylist)
+{
+    resourceFile = fs::temp_directory_path() / ("grb-playlist-rename-" + generateRandomId() + ".m3u8");
+    GrbFile(resourceFile).writeTextFile("#EXTM3U\n");
+    auto file = std::make_shared<CdsItem>(CdsEntryType::File);
+    file->setID(42);
+    database->source = file;
+    content->removeMissingObject(nullptr, file, resourceFile);
+    EXPECT_TRUE(content->removed.empty());
+    ASSERT_TRUE(fs::remove(resourceFile));
+    database->source.reset();
+    content->removeMissingObject(nullptr, file, resourceFile);
+    EXPECT_TRUE(content->removed.empty());
+    database->source = file;
+    content->removeMissingObject(nullptr, file, resourceFile);
+    EXPECT_EQ(content->removed, (std::vector<int> { 42 }));
+}
+#endif
 #endif
 
 TEST_F(PlaylistUpdateTest, SourceHintPreservesLivePlaylistIdentityAndSurvivesPositionRemoval)

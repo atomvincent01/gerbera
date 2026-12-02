@@ -87,6 +87,7 @@ public:
     std::vector<int> getRefObjects(
         int objectId,
         CdsEntryType entryType) override { return {}; }
+    std::vector<int> getObjectsByTitle(const std::string& title, CdsEntryType entryType) override { return {}; }
 
     std::unordered_set<int> getUnreferencedObjects() override { return {}; }
 

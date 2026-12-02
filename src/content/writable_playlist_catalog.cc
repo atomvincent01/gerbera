@@ -114,6 +114,11 @@ static bool canEditFile(const Config& config, const fs::path& path)
     return fs::is_regular_file(fs::symlink_status(path, ec)) && fs::hard_link_count(path, ec) == 1;
 }
 
+bool WritablePlaylist::isWritableFile(const Config& config, const CdsObject& file)
+{
+    return isM3u8File(file) && canEditFile(config, file.getLocation());
+}
+
 std::shared_ptr<CdsObject> WritablePlaylist::source(const std::shared_ptr<Config>& config, const std::shared_ptr<CdsObject>& container, const std::shared_ptr<Database>& database)
 {
     if (!container || !container->isSubClass(UPNP_CLASS_PLAYLIST_CONTAINER)
@@ -122,7 +127,7 @@ std::shared_ptr<CdsObject> WritablePlaylist::source(const std::shared_ptr<Config
         return {};
     try {
         auto file = database->loadObject(container->getRefID());
-        return file->getParentID() == container->getParentID() && isM3u8File(*file) && canEditFile(*config, file->getLocation()) ? file : nullptr;
+        return file->getParentID() == container->getParentID() && isWritableFile(*config, *file) ? file : nullptr;
     } catch (const ObjectNotFoundException&) {
         return {};
     }
@@ -132,7 +137,7 @@ std::optional<int> WritablePlaylist::reconcileContainer(const std::shared_ptr<Co
 {
     const auto key = containerKey(file->getID());
     auto existing = database->findObjectByPath(key, UNUSED_CLIENT_GROUP, DbFileType::Virtual);
-    if (!isM3u8File(*file) || !canEditFile(*config, file->getLocation())) {
+    if (!isWritableFile(*config, *file)) {
         if (existing)
             database->removeObject(existing->getID(), "", false);
         return {};
@@ -163,10 +168,12 @@ bool WritablePlaylist::needsLayoutRefresh(const std::shared_ptr<Config>& config,
     if (!isM3u8File(*file))
         return false;
     const auto container = database->findObjectByPath(containerKey(file->getID()), UNUSED_CLIENT_GROUP, DbFileType::Virtual);
-    return canEditFile(*config, file->getLocation()) != bool(container);
+    const auto& path = file->getLocation();
+    const bool writable = canEditFile(*config, path);
+    return writable != bool(container) || (writable && file->getTitle() != path.stem().string());
 }
 
-std::shared_ptr<CdsObject> ContentManager::importWritablePlaylist(const fs::path& path)
+std::shared_ptr<CdsObject> ContentManager::importWritablePlaylist(const fs::path& path, const std::shared_ptr<CdsObject>& changed)
 {
     AutoScanSetting settings;
     settings.adir = findAutoscanDirectory(path);
@@ -174,6 +181,7 @@ std::shared_ptr<CdsObject> ContentManager::importWritablePlaylist(const fs::path
     settings.async = false;
     settings.recursive = false;
     settings.refreshExisting = true;
+    settings.changedObject = changed;
     return addFile(fs::directory_entry(path), settings);
 }
 
@@ -326,6 +334,69 @@ void ContentManager::reorderPlaylist(const std::shared_ptr<CdsObject>& parent, c
         update_manager->containerChanged(parent->getID());
         session_manager->containerChangedUI(parent->getID());
     }
+}
+
+void ContentManager::removeRenamedPlaylistViews(const std::shared_ptr<CdsObject>& file, const std::string& previousTitle)
+{
+    std::vector<std::shared_ptr<CdsObject>> emptyViews;
+    for (auto type : { CdsEntryType::VirtualContainer, CdsEntryType::PlaylistContainer }) {
+        const auto ids = database->getRefObjects(file->getID(), type);
+        const auto counts = database->getChildCounts(ids);
+        for (int id : ids) {
+            const auto view = database->loadObject(id);
+            if (!counts.count(id) && view->getTitle() == previousTitle && view->isSubClass(UPNP_CLASS_PLAYLIST_CONTAINER) && !view->hasFlag(ObjectFlag::PersistentContainer))
+                emptyViews.push_back(view);
+        }
+    }
+    if (emptyViews.empty())
+        return;
+
+    // Empty views have no removed track to trigger the database's normal pruning.
+    bool removed = false;
+    for (const auto& view : emptyViews) {
+        auto browse = BrowseParam(database->loadObject(view->getParentID()), BROWSE_DIRECT_CHILDREN | BROWSE_CONTAINERS);
+        const auto siblings = database->browse(browse);
+        if (std::any_of(siblings.begin(), siblings.end(), [&](const auto& sibling) {
+                return sibling->getTitle() == file->getTitle() && sibling->isSubClass(UPNP_CLASS_PLAYLIST_CONTAINER) && !sibling->hasFlag(ObjectFlag::PersistentContainer);
+            })) {
+            _removeObject(findAutoscanDirectory(file->getLocation()), view, {}, false, false);
+            removed = true;
+        }
+    }
+    if (!removed)
+        return;
+
+    // Paths in the virtual layout can be shared by same-named physical playlists.
+    for (int id : database->getObjectsByTitle(previousTitle, CdsEntryType::File)) {
+        const auto peer = database->loadObject(id);
+        if (id != file->getID() && peer->getTitle() == previousTitle && importService->isPlaylistItem(peer))
+            importWritablePlaylist(peer->getLocation());
+    }
+}
+
+void ContentManager::renamePlaylist(const std::shared_ptr<CdsObject>& parent, const std::string& expected, const std::string& title)
+{
+    const auto lock = std::scoped_lock(playlistImportMutex, nameUpdateMutex);
+    const auto file = writablePlaylist(parent);
+    const auto original = file->getLocation();
+    if (original.stem().string() != expected)
+        throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again), "Playlist title changed");
+    if (expected == title)
+        return;
+    const auto destination = WritablePlaylist::pathForTitle(original.parent_path(), title);
+    if (database->findObjectByPath(destination, UNUSED_CLIENT_GROUP, DbFileType::File))
+        throw std::system_error(std::make_error_code(std::errc::file_exists), "Playlist name already in use");
+    WritablePlaylist::rename(original, title, [&](const fs::path& written) {
+        const auto previousTitle = written == original ? title : file->getTitle();
+        const auto imported = importWritablePlaylist(written, file);
+        const auto updated = database->loadObject(parent->getID());
+        if (!imported || imported->getID() != file->getID() || updated->getTitle() != written.stem().string()
+            || !WritablePlaylist::source(config, updated, database))
+            throw std::runtime_error("Playlist rename was not imported");
+        removeRenamedPlaylistViews(imported, previousTitle);
+    });
+    update_manager->containerChanged(parent->getParentID());
+    session_manager->containerChangedUI(parent->getParentID());
 }
 
 void ContentManager::destroyPlaylist(const std::shared_ptr<CdsObject>& parent)

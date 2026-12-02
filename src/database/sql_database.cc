@@ -2159,12 +2159,20 @@ std::vector<int> SQLDatabase::getRefObjects(
     int objectId,
     CdsEntryType entryType)
 {
-    auto getSql = fmt::format("SELECT {}, {} FROM {} WHERE {} AND {} = {}",
+    return getObjectIds(entryType, browseColumnMapper->getClause(BrowseColumn::RefId, objectId, true));
+}
+
+std::vector<int> SQLDatabase::getObjectsByTitle(const std::string& title, CdsEntryType entryType)
+{
+    return getObjectIds(entryType, browseColumnMapper->getClause(BrowseColumn::DcTitle, quote(title), true));
+}
+
+std::vector<int> SQLDatabase::getObjectIds(CdsEntryType entryType, const std::string& condition)
+{
+    auto getSql = fmt::format("SELECT {} FROM {} WHERE {} AND {}",
         browseColumnMapper->mapQuoted(BrowseColumn::Id, true),
-        browseColumnMapper->mapQuoted(BrowseColumn::LastUpdated, true),
-        browseColumnMapper->getTableName(),
-        browseColumnMapper->getClause(BrowseColumn::RefId, objectId, true),
-        browseColumnMapper->mapQuoted(BrowseColumn::EntryType, true), int(entryType));
+        browseColumnMapper->getTableName(), condition,
+        browseColumnMapper->getClause(BrowseColumn::EntryType, int(entryType), true));
 
     auto res = select(getSql);
     if (!res)

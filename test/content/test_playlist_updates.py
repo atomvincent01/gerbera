@@ -137,7 +137,8 @@ class Fixture:
         set_value("server/storage/sqlite3/backup", "").set("enabled", "no")
         set_value("server/ui", "").set("enabled", "yes")
         set_value("server/ui/accounts", "").set("enabled", "no")
-        set_value("import/filesystem-charset", "UTF-8")
+        # Server-written M3U8 names are UTF-8 even if other files use a legacy charset.
+        set_value("import/filesystem-charset", "US-ASCII" if args.writable else "UTF-8")
         set_value("import/playlist-charset", "UTF-8")
         set_value(
             "import/scripting/script-folder/common", args.source_root / "scripts/js"
@@ -325,6 +326,9 @@ class Fixture:
                 }
             actions = {"CreateObject", "CreateReference", "DestroyObject", REORDER}
             assert names & actions == (actions if paths else set()), names
+            self.can_rename = "UpdateObject" in names
+            if not paths:
+                assert not self.can_rename
             yield
         finally:
             self.stop()
@@ -489,6 +493,10 @@ class Fixture:
             children[i].get("refID") for i in (2, 0, 1)
         ]
 
+        if self.can_rename:
+            path = self.check_playlist_rename(
+                playlist, parent, path, new_order, audio_id
+            )
         originals = {p: p.read_bytes() for p in self.files.values()}
         with soap_fault("711"):
             self.action("DestroyObject", {"ObjectID": audio_id})
@@ -497,15 +505,115 @@ class Fixture:
         assert not self.named_playlists(parent, path.stem)
         assert all(p.read_bytes() == data for p, data in originals.items())
 
-    def assert_views(self):
-        if self.playlist_root is None:
-            found = self.search(
-                0, 'upnp:class derivedfrom "object.container.playlistContainer"'
+    def check_playlist_rename(self, playlist, parent, path, order, audio_id):
+        old = path.stem
+        title = "Hörprobe, Mix & Gäste"
+        renamed = path.with_name(title + ".m3u8")
+        original = path.read_bytes()
+        meta = self.metadata(playlist)
+        url = meta.findtext("{*}res")
+        assert meta.findtext(UP + "writeStatus") == "WRITABLE"
+
+        def fragment(name):
+            tag = ET.Element(DC + "title")
+            tag.text = name
+            return (
+                ET.tostring(tag, encoding="unicode")
+                .replace("\\", "\\\\")
+                .replace(",", "\\,")
             )
-            if not found:
-                return False
-            parent = self.metadata(found[0].get("parentID"))
-            self.playlist_root = parent.get("parentID")
+
+        def update(current, new, oid=playlist):
+            return self.action(
+                "UpdateObject",
+                dict(
+                    ObjectID=oid,
+                    CurrentTagValue=fragment(current),
+                    NewTagValue=fragment(new),
+                ),
+            )
+
+        with soap_fault("711"):
+            update(old, title, audio_id)
+        with soap_fault("702"):
+            update(old + " stale", title)
+        with soap_fault("703"):
+            update(old, "../elsewhere")
+        mirror_parents = {
+            entry.get("parentID")
+            for entry in self.playlist_views()
+            if entry.findtext(DC + "title") == old
+        }
+        assert len(mirror_parents) == 2, mirror_parents
+        empty_title = 'Shared "empty" playlist'
+        other_title = "Hörprobe, Zweite Liste"
+        other = self.create_playlist(parent, empty_title)
+        shared = self.create_playlist(
+            self.metadata(audio_id).get("parentID"), empty_title
+        )
+        update(empty_title, other_title, other)
+        for branch in mirror_parents:
+            assert len(self.named_playlists(branch, other_title)) == 1
+        # All Playlists and the peer's directory still show that peer's empty playlist.
+        old_views = [
+            view
+            for view in self.playlist_views()
+            if view.findtext(DC + "title") == empty_title
+        ]
+        assert (
+            len(old_views) == 2
+            and sum(view.get("parentID") in mirror_parents for view in old_views) == 1
+        )
+        self.action("DestroyObject", {"ObjectID": shared})
+        assert all(
+            view.findtext(DC + "title") != empty_title for view in self.playlist_views()
+        )
+        self.append_track(other, audio_id)
+        references = [node.get("refID") for node in self.browse(playlist)]
+
+        def verify_mirrors():
+            for branch in mirror_parents:
+                assert not self.named_playlists(branch, old)
+                for name, expected in ((title, references), (other_title, [audio_id])):
+                    [view] = self.named_playlists(branch, name)
+                    assert [node.get("refID") for node in self.browse(view)] == expected
+
+        renamed.write_bytes(b"existing file")
+        try:
+            with soap_fault("703"):
+                update(old, title)
+            assert renamed.read_bytes() == b"existing file"
+            assert path.read_bytes() == original
+        finally:
+            renamed.unlink()
+        update(old, title)
+        update(title, title)
+        verify_mirrors()
+        self.rescan()
+        verify_mirrors()
+        self.stop()
+        self.start()
+        verify_mirrors()
+        assert renamed.read_bytes() == original and not path.exists()
+        assert self.named_playlists(parent, title) == [playlist]
+        assert not self.named_playlists(parent, old)
+        assert [node.get("id") for node in self.browse(playlist)] == order
+        assert self.metadata(playlist).findtext("{*}res") == url
+        with HTTP.open(url, timeout=5) as response:
+            assert response.read() == original
+        self.action("DestroyObject", {"ObjectID": other})
+        return renamed
+
+    def playlist_views(self):
+        if self.playlist_root is None:
+            roots = [
+                node.get("id")
+                for node in self.browse(0)
+                if node.findtext(DC + "title") == "Playlists"
+            ]
+            if not roots:
+                return []
+            [self.playlist_root] = roots
         pending = [self.playlist_root]
         views = []
         while pending:
@@ -514,6 +622,12 @@ class Fixture:
                     views.append(node)
                 elif node.tag.endswith("}container"):
                     pending.append(node.get("id"))
+        return views
+
+    def assert_views(self):
+        views = self.playlist_views()
+        if self.playlist_root is None:
+            return False
         actual_names = [x.findtext(DC + "title") for x in views]
         assert set(actual_names) <= set(self.names), actual_names
         for name in self.names:

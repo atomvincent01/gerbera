@@ -164,7 +164,10 @@ int InotifyHandler::doExistingEntry(
             && ((!AUTOSCAN_IS_WRITTEN(mask) && !AUTOSCAN_IS_MOVED(mask))
                 || (importMode != ImportMode::Gerbera && !content->isMediaOrPlaylistItem(changedObject, adir)))) {
             log_debug("deleting {}", path.c_str());
-            content->removeObject(adir, changedObject, path, !AUTOSCAN_IS_MOVED(mask), false);
+            if (AUTOSCAN_WAS_REMOVED(mask))
+                content->removeMissingObject(adir, changedObject, path);
+            else
+                content->removeObject(adir, changedObject, path, !AUTOSCAN_IS_MOVED(mask), false);
             changedObject = nullptr;
         }
     }

@@ -295,6 +295,10 @@
          <dataType>string</dataType>
       </stateVariable>
       <stateVariable sendEvents="no">
+         <name>A_ARG_TYPE_TagValueList</name>
+         <dataType>string</dataType>
+      </stateVariable>
+      <stateVariable sendEvents="no">
          <name>SortExtensionCapabilities</name>
          <dataType>string</dataType>
          <defaultValue>+,-</defaultValue>

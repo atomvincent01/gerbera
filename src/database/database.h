@@ -240,6 +240,8 @@ public:
         int objectId,
         CdsEntryType entryType)
         = 0;
+    /// @brief Find catalog objects by their stored display title and entry type.
+    virtual std::vector<int> getObjectsByTitle(const std::string& title, CdsEntryType entryType) = 0;
     virtual std::unordered_set<int> getUnreferencedObjects() = 0;
 
     /// @brief Remove all objects found in list

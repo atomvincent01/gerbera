@@ -120,6 +120,7 @@ public:
     std::vector<int> getRefObjects(
         int objectId,
         CdsEntryType entryType) override;
+    std::vector<int> getObjectsByTitle(const std::string& title, CdsEntryType entryType) override;
     std::unordered_set<int> getUnreferencedObjects() override;
 
     std::unique_ptr<ChangedContainers> removeObject(int objectID, const fs::path& path, bool all, int keepContainer = INVALID_OBJECT_ID) override;
@@ -247,6 +248,8 @@ protected:
     virtual std::string getUnreferencedQuery(const std::string& table);
 
 private:
+    std::vector<int> getObjectIds(CdsEntryType entryType, const std::string& condition);
+
     std::string sql_browse_columns;
     std::string sql_browse_query;
     std::string sql_search_columns;
