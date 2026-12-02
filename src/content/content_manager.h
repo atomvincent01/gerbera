@@ -33,6 +33,7 @@
 #ifndef __CONTENT_MANAGER_H__
 #define __CONTENT_MANAGER_H__
 
+#include "common.h"
 #include "content.h"
 #include "util/executor.h"
 #include "util/thread_runner.h"
@@ -351,7 +352,8 @@ protected:
         const std::shared_ptr<CdsObject>& obj,
         const fs::path& path,
         bool rescanResource,
-        bool all);
+        bool all,
+        int keepContainer = INVALID_OBJECT_ID);
     void cleanupTasks(const fs::path& path);
 
     void scanDir(const std::shared_ptr<AutoscanDirectory>& dir, bool updateUI);

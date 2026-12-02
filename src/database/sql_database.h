@@ -122,7 +122,7 @@ public:
         CdsEntryType entryType) override;
     std::unordered_set<int> getUnreferencedObjects() override;
 
-    std::unique_ptr<ChangedContainers> removeObject(int objectID, const fs::path& path, bool all) override;
+    std::unique_ptr<ChangedContainers> removeObject(int objectID, const fs::path& path, bool all, int keepContainer = INVALID_OBJECT_ID) override;
     std::unique_ptr<ChangedContainers> removeObjects(const std::unordered_set<int>& list, bool all = false) override;
 
     std::shared_ptr<CdsObject> loadObjectByServiceID(const std::string& serviceID, const std::string& group) override;
@@ -291,7 +291,7 @@ private:
         const std::vector<std::int32_t>& items,
         const std::vector<std::int32_t>& containers, bool all);
 
-    std::unique_ptr<ChangedContainers> _purgeEmptyContainers(const ChangedContainers& maybeEmpty);
+    std::unique_ptr<ChangedContainers> _purgeEmptyContainers(const ChangedContainers& maybeEmpty, int keepContainer = INVALID_OBJECT_ID);
 
     /* helpers for autoscan */
     void _removeAutoscanDirectory(int autoscanID);

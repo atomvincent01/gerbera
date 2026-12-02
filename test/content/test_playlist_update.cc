@@ -96,7 +96,7 @@ public:
         return object->second;
     }
     std::shared_ptr<CdsObject> findObjectByPath(const fs::path&, const std::string&, DbFileType) override { return source; }
-    std::unique_ptr<ChangedContainers> removeObject(int id, const fs::path&, bool) override
+    std::unique_ptr<ChangedContainers> removeObject(int id, const fs::path&, bool, int = INVALID_OBJECT_ID) override
     {
         removed.push_back(id);
         objects.erase(id);

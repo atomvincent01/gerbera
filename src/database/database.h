@@ -34,6 +34,7 @@
 #ifndef __GRB_DATABASE_H__
 #define __GRB_DATABASE_H__
 
+#include "common.h"
 #include "util/grb_fs.h"
 
 #include <map>
@@ -211,11 +212,13 @@ public:
     /// @param objectID the object id of the object to remove
     /// @param path delete resource references to this path
     /// @param all if true and the object to be removed is a reference
+    /// @param keepContainer keep this container when deleting its last child
     /// @return changed container ids
     virtual std::unique_ptr<ChangedContainers> removeObject(
         int objectID,
         const fs::path& path,
-        bool all)
+        bool all,
+        int keepContainer = INVALID_OBJECT_ID)
         = 0;
 
     /// @brief Get all objects under the given parentID.

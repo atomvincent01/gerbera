@@ -640,7 +640,8 @@ std::vector<int> ContentManager::_removeObject(
     const std::shared_ptr<CdsObject>& obj,
     const fs::path& path,
     bool rescanResource,
-    bool all)
+    bool all,
+    int keepContainer)
 {
     if (!obj || obj->getID() == INVALID_OBJECT_ID)
         return {};
@@ -671,7 +672,7 @@ std::vector<int> ContentManager::_removeObject(
     getImportService(adir)->clearCache();
 
     if (!parentRemoved) {
-        auto changedContainers = database->removeObject(objectID, obj->getLocation(), all);
+        auto changedContainers = database->removeObject(objectID, obj->getLocation(), all, keepContainer);
         if (changedContainers) {
             session_manager->containerChangedUI(changedContainers->ui);
             update_manager->containersChanged(changedContainers->upnp);

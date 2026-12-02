@@ -201,7 +201,7 @@ std::shared_ptr<CdsObject> ContentManager::createPlaylist(const std::shared_ptr<
         // The writer removes its new file before propagating an import failure.
         if (!created.empty() && !fs::exists(created)) {
             if (auto file = database->findObjectByPath(created, UNUSED_CLIENT_GROUP, DbFileType::File))
-                removeObject(findAutoscanDirectory(created), file, created, false, false);
+                _removeObject(findAutoscanDirectory(created), file, created, false, false, root->getID());
         }
         throw;
     }
@@ -337,7 +337,7 @@ void ContentManager::destroyPlaylist(const std::shared_ptr<CdsObject>& parent)
     try {
         WritablePlaylist::remove(path, [&](const fs::path& deleted) {
             removed = true;
-            removeObject(findAutoscanDirectory(deleted), playlist, deleted, false, false);
+            _removeObject(findAutoscanDirectory(deleted), playlist, deleted, false, false, playlist->getParentID());
         });
     } catch (...) {
         if (removed && canEditFile(*config, path))

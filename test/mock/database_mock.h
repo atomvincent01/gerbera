@@ -77,7 +77,7 @@ public:
         return { { contId.front(), 0 } };
     }
 
-    std::unique_ptr<ChangedContainers> removeObject(int objectID, const fs::path& path, bool all) override { return {}; }
+    std::unique_ptr<ChangedContainers> removeObject(int objectID, const fs::path& path, bool all, int keepContainer = INVALID_OBJECT_ID) override { return {}; }
     std::size_t getObjects(
         int parentID,
         bool withoutContainer,

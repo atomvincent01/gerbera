@@ -359,6 +359,8 @@ class Fixture:
         original.write_bytes(header + b"".join(entries))
         nested = self.playlists / "nested"
         nested.mkdir()
+        empty = nested / "empty"
+        empty.mkdir()
         (nested / "nested.wav").write_bytes(wav_bytes("Nested track"))
         with self.writing_in():
             wait_for(lambda: len(self.sources()) == 3)
@@ -415,6 +417,17 @@ class Fixture:
                 self.create_playlist(ancestor, title)
             assert not (self.root / playlist.name).exists()
             self.create_playlist(subdir, title)
+            [empty_id] = [
+                node.get("id")
+                for node in self.browse(subdir)
+                if node.findtext(DC + "title") == empty.name
+            ]
+            self.check_write_scope({empty: empty_id}, [empty])
+            only = self.create_playlist(empty_id, title)
+            self.action("DestroyObject", {"ObjectID": only})
+            assert not (empty / playlist.name).exists()
+            assert self.browse(empty_id) == []
+            assert empty_id in [node.get("id") for node in self.browse(subdir)]
             self.rescan()
             self.check_playlist_edits(
                 lists, original, header, entries, tracks["Track A"]

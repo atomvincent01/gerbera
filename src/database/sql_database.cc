@@ -2292,7 +2292,7 @@ void SQLDatabase::_removeObjects(const std::vector<std::int32_t>& objectIDs)
     commit("_removeObjects");
 }
 
-std::unique_ptr<Database::ChangedContainers> SQLDatabase::removeObject(int objectID, const fs::path& path, bool all)
+std::unique_ptr<Database::ChangedContainers> SQLDatabase::removeObject(int objectID, const fs::path& path, bool all, int keepContainer)
 {
     auto res = select(fmt::format("SELECT {}, {} FROM {} WHERE {} LIMIT 1",
         browseColumnMapper->mapQuoted(BrowseColumn::ObjectType, true),
@@ -2328,7 +2328,7 @@ std::unique_ptr<Database::ChangedContainers> SQLDatabase::removeObject(int objec
     auto changedContainers = _recursiveRemove(itemIds, containerIds, all);
     if (!path.empty())
         del(RESOURCE_TABLE, fmt::format("{} = {}", identifier(EnumMapper::getAttributeName(ResourceAttribute::RESOURCE_FILE)), quote(path.string())), {});
-    return _purgeEmptyContainers(changedContainers);
+    return _purgeEmptyContainers(changedContainers, keepContainer);
 }
 
 Database::ChangedContainers SQLDatabase::_recursiveRemove(
@@ -2461,7 +2461,7 @@ Database::ChangedContainers SQLDatabase::_recursiveRemove(
     return changedContainers;
 }
 
-std::unique_ptr<Database::ChangedContainers> SQLDatabase::_purgeEmptyContainers(const ChangedContainers& maybeEmpty)
+std::unique_ptr<Database::ChangedContainers> SQLDatabase::_purgeEmptyContainers(const ChangedContainers& maybeEmpty, int keepContainer)
 {
     log_debug("start upnp: {}; ui: {}", fmt::to_string(fmt::join(maybeEmpty.upnp, ",")), fmt::to_string(fmt::join(maybeEmpty.ui, ",")));
     auto changedContainers = std::make_unique<ChangedContainers>();
@@ -2503,9 +2503,14 @@ std::unique_ptr<Database::ChangedContainers> SQLDatabase::_purgeEmptyContainers(
     auto selUi = std::vector(maybeEmpty.ui);
     auto selUpnp = std::vector(maybeEmpty.upnp);
 
+    const auto retain = [keepContainer](const SQLRow& row) {
+        static const auto persistentFlag = CdsObject::getFlag(ObjectFlag::PersistentContainer);
+        return row.col_int(0, INVALID_OBJECT_ID) == keepContainer
+            || (row.col_int(3, 0) & persistentFlag);
+    };
+
     bool again;
     int count = 0;
-    static const auto OBJECT_FLAG_PERSISTENT_CONTAINER = CdsObject::getFlag(ObjectFlag::PersistentContainer);
     do {
         again = false;
 
@@ -2518,8 +2523,7 @@ std::unique_ptr<Database::ChangedContainers> SQLDatabase::_purgeEmptyContainers(
             if (!res)
                 throw DatabaseException(fmt::format("error selecting from {}", CDS_OBJECT_TABLE), LINE_MESSAGE);
             while ((row = res->nextRow())) {
-                const int flags = row->col_int(3, 0);
-                if (flags & OBJECT_FLAG_PERSISTENT_CONTAINER)
+                if (retain(*row))
                     changedContainers->upnp.push_back(row->col_int(0, INVALID_OBJECT_ID));
                 else if (row->col(1) == "0") {
                     del.push_back(row->col_int(0, INVALID_OBJECT_ID));
@@ -2539,8 +2543,7 @@ std::unique_ptr<Database::ChangedContainers> SQLDatabase::_purgeEmptyContainers(
             if (!res)
                 throw DatabaseException(fmt::format("error selecting from {}", CDS_OBJECT_TABLE), LINE_MESSAGE);
             while ((row = res->nextRow())) {
-                const int flags = row->col_int(3, 0);
-                if (flags & OBJECT_FLAG_PERSISTENT_CONTAINER) {
+                if (retain(*row)) {
                     changedContainers->ui.push_back(row->col_int(0, INVALID_OBJECT_ID));
                     changedContainers->upnp.push_back(row->col_int(0, INVALID_OBJECT_ID));
                 } else if (row->col(1) == "0") {
